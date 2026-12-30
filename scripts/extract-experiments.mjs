@@ -18,9 +18,11 @@ import katex from 'katex'
 import { createHighlighter } from 'shiki'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const BOOK = resolve(ROOT, '../Book/AI-Agents-in-Depth')
+// ABW_BOOK_DIR / ABW_OUT_ROOT 供夹具驱动（真实书稿为私有仓库，CI 不可达）
+const BOOK = process.env.ABW_BOOK_DIR ? resolve(process.env.ABW_BOOK_DIR) : resolve(ROOT, '../Book/AI-Agents-in-Depth')
+const OUT_ROOT = process.env.ABW_OUT_ROOT ? resolve(process.env.ABW_OUT_ROOT) : ROOT
 const LOCALE = process.argv.find((a) => a.startsWith('--locale='))?.split('=')[1] === 'en' ? 'en' : 'zh'
-const OUT = LOCALE === 'en' ? join(ROOT, 'src/content/en/experiments') : join(ROOT, 'src/content/experiments')
+const OUT = LOCALE === 'en' ? join(OUT_ROOT, 'src/content/en/experiments') : join(OUT_ROOT, 'src/content/experiments')
 const CHAPTERS_SRC = LOCALE === 'en' ? 'src/content/en/chapters' : 'src/content/chapters'
 const README_NAME = LOCALE === 'en' ? 'README.en.md' : 'README.md'
 const TYPE_LABEL = LOCALE === 'en'
@@ -32,6 +34,19 @@ const SHIKI_LANGS = ['python', 'javascript', 'typescript', 'json', 'jsonc', 'ini
 const LANG_ALIAS = { env: 'ini' }
 
 const stripAttrs = (s) => s.replace(/\s*\{[^}]*\}\s*$/g, '').trim()
+
+/**
+ * 表格里的项目路径形态不统一，需要归一成“项目目录”：
+ *   `proj/` → proj
+ *   `proj/README.md#anchor` → proj   （上游 2-8 就是这种指向小节锚点的写法）
+ *   `proj/README.md` → proj
+ */
+const normalizeProjectPath = (raw) =>
+  raw
+    ?.replace(/#.*$/, '')
+    .replace(/\/README\.md$/i, '')
+    .replace(/\/$/, '')
+    .trim() || undefined
 const textOf = (n) => (n.type === 'text' || n.type === 'inlineCode' ? n.value : n.children ? n.children.map(textOf).join('') : '')
 
 function inline(node) {
@@ -271,10 +286,10 @@ for (let n = 1; n <= 10; n++) {
     const link = idCell !== undefined ? cells[1] : ''
     const projMatch = cells[1]?.match(/\[([^\]]+)\]\(([^)]+)\)/)
     let name = projMatch?.[1]
-    let relPath = projMatch?.[2]?.replace(/\/$/, '')
+    let relPath = normalizeProjectPath(projMatch?.[2])
     if (!relPath) {
       const bt = cells[1]?.match(/`([^`]+)`/)
-      if (bt) { relPath = bt[1].replace(/\/$/, ''); name = relPath }
+      if (bt) { relPath = normalizeProjectPath(bt[1]); name = relPath }
     }
     const primaryId = ids[0]
     const rec = {
@@ -292,9 +307,12 @@ for (let n = 1; n <= 10; n++) {
       status: null,
       statusNote: null,
     }
-    // 同 id 已存在（跨章引用同一项目）→ 补充 altId 归属
+    // 同 id 出现多行（主项目 + 外部基准对照表）时，首行是主项目：只补 altId，不覆盖
     const exist = experiments.get(primaryId)
-    if (exist && exist.path === rec.path) continue
+    if (exist) {
+      for (const id of ids) if (id !== primaryId && !exist.altIds.includes(id)) exist.altIds.push(id)
+      continue
+    }
     experiments.set(primaryId, rec)
   }
 }
@@ -374,7 +392,14 @@ const index = [...experiments.values()]
   .map(({ readme, codeFiles, statusNote, ...meta }) => meta)
 writeFileSync(join(OUT, 'index.json'), JSON.stringify({ experiments: index }))
 
-const sourceCommit = execSync(`git -C "${BOOK}" rev-parse --short HEAD`).toString().trim()
+// 夹具目录不是 git 仓库时回退到环境变量/占位符（测试用）
+const sourceCommit = (() => {
+  try {
+    return execSync(`git -C "${BOOK}" rev-parse --short HEAD`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return process.env.ABW_SOURCE_COMMIT ?? 'fixture'
+  }
+})()
 const detailNote = LOCALE === 'en' ? '（en 仅索引，详情复用 zh exp-*.json）' : ''
 console.log(`✓ 实验库[${LOCALE}]：索引 ${index.length} 项 · 详情 ${detailCount} 个 ${detailNote}· 源 commit ${sourceCommit}`)
 console.log(`  类型分布:`, index.reduce((m, e) => ((m[e.typeLabel] = (m[e.typeLabel] || 0) + 1), m), {}))

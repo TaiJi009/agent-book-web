@@ -72,3 +72,41 @@ export function buildFixture(variant: FixtureVariant = 'ok'): Fixture {
     },
   }
 }
+
+/**
+ * 实验库夹具：只造实验清单需要的结构
+ *   chapter2/README.md（含三种路径写法：`dir/`、`dir/README.md#anchor`、同 id 多行）
+ *   chapter2/real-proj/README.md + main.py
+ *   chapter2/attention_visualization/README.md
+ */
+export function buildExperimentFixture(): Fixture {
+  const bookDir = mkdtempSync(join(tmpdir(), 'abw-exp-book-'))
+  const outRoot = mkdtempSync(join(tmpdir(), 'abw-exp-out-'))
+  const ch2 = join(bookDir, 'chapter2')
+  mkdirSync(join(ch2, 'real-proj'), { recursive: true })
+  mkdirSync(join(ch2, 'attention_visualization'), { recursive: true })
+
+  writeFileSync(
+    join(ch2, 'README.md'),
+    [
+      '| 实验 | 项目 | 类型 | 摘要 |',
+      '| --- | --- | --- | --- |',
+      '| 2-8 | [状态栏注意力对照](attention_visualization/README.md#status-bar-comparison) | ✅ | 同一个 id 指向 README 小节锚点 |',
+      '| 2-9 | [主项目](real-proj/) | ✅ | 主项目行 |',
+      '| 2-9 | `对照表/` | 📖 | 同 id 的第二行，不应覆盖主项目 |',
+      '',
+    ].join('\n'),
+  )
+  writeFileSync(join(ch2, 'real-proj', 'README.md'), '# 主项目\n\n这是主项目的 README 正文。\n')
+  writeFileSync(join(ch2, 'real-proj', 'main.py'), 'print("hello")\n')
+  writeFileSync(join(ch2, 'attention_visualization', 'README.md'), '# 注意力\n\n## 状态栏\n\n锚点所在小节。\n')
+
+  return {
+    bookDir,
+    outRoot,
+    cleanup: () => {
+      rmSync(bookDir, { recursive: true, force: true })
+      rmSync(outRoot, { recursive: true, force: true })
+    },
+  }
+}
