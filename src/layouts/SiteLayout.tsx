@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { contentCommit, contentCompareUrl } from '../lib/contentMeta'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { SearchModal } from '../components/SearchModal'
@@ -166,6 +167,18 @@ export function SiteLayout() {
               {t.footerBookTitle}
             </a>
             {t.footerLicense} {t.footerUnofficial}
+          </p>
+          <p className="flex items-center gap-1.5 text-xs text-t3">
+            <span className="rounded-full border border-line px-2 py-0.5">{t.footerEdition}</span>
+            <a
+              href={contentCompareUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="u-link font-mono"
+              title={t.footerContentAnchorTip}
+            >
+              {t.footerContentAnchor} {contentCommit}
+            </a>
           </p>
           <Link to={localePath('/glossary', locale)} viewTransition className="u-link">{t.navGlossary}</Link>
           <Link to="/design" className="font-mono text-xs">/design</Link>

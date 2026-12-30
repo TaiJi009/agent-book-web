@@ -29,6 +29,9 @@ const zh = {
   footerDerivedFrom: '内容源自开源书稿',
   footerBookTitle: '《深入理解 AI Agent》',
   footerLicense: '（Apache-2.0）·',
+  footerContentAnchor: '内容锚点',
+  footerContentAnchorTip: '与书稿 main 对比差异',
+  footerEdition: '教材 v3.x',
   footerUnofficial: '本站为非官方第三方只读知识站',
 
   // ── Home ──
@@ -189,6 +192,9 @@ const en: Record<keyof typeof zh, string> = {
   footerDerivedFrom: 'Content derived from the open-source book',
   footerBookTitle: 'AI Agents in Depth',
   footerLicense: '(Apache-2.0) ·',
+  footerContentAnchor: 'content anchor',
+  footerContentAnchorTip: 'diff against upstream main',
+  footerEdition: 'Edition v3.x',
   footerUnofficial: 'An unofficial third-party read-only knowledge site',
 
   // ── Home ──
