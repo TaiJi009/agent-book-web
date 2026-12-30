@@ -1,0 +1,23 @@
+{
+  "note": "内容规模基线。只允许上调；任何下调都必须显式修改本文件并在 PR 描述里说明原因，防止口令式‘重跑管线’把内容悄悄丢掉。",
+  "min": {
+    "chaptersZh": 12,
+    "chaptersEn": 12,
+    "experimentsZh": 106,
+    "experimentsEn": 104,
+    "quizZh": 93,
+    "quizEn": 93,
+    "glossaryZh": 22,
+    "glossaryEn": 22,
+    "walkthroughs": 8,
+    "imageFilesZh": 135,
+    "imageFilesEn": 133
+  },
+  "softMin": {
+    "cjkCharsZh": 260289
+  },
+  "max": {
+    "orphanChapterExperiments": 3,
+    "emptyExperimentDetails": 2
+  }
+}
