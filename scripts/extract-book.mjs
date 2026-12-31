@@ -24,11 +24,13 @@ import katex from 'katex'
 import { createHighlighter } from 'shiki'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const BOOK = resolve(ROOT, '../Book/AI-Agents-in-Depth')
+// ABW_BOOK_DIR / ABW_OUT_ROOT 供测试用夹具驱动脚本（默认走仓库旁的私有书稿与仓库自身）
+const BOOK = process.env.ABW_BOOK_DIR ? resolve(process.env.ABW_BOOK_DIR) : resolve(ROOT, '../Book/AI-Agents-in-Depth')
+const OUT_ROOT = process.env.ABW_OUT_ROOT ? resolve(process.env.ABW_OUT_ROOT) : ROOT
 const LOCALE = process.argv.find((a) => a.startsWith('--locale='))?.split('=')[1] === 'en' ? 'en' : 'zh'
 const BOOKMD = join(BOOK, LOCALE === 'en' ? 'book-en' : 'book')
-const OUT = LOCALE === 'en' ? join(ROOT, 'src/content/en/chapters') : join(ROOT, 'src/content/chapters')
-const IMG_OUT = LOCALE === 'en' ? join(ROOT, 'public/images/book-en') : join(ROOT, 'public/images/book')
+const OUT = LOCALE === 'en' ? join(OUT_ROOT, 'src/content/en/chapters') : join(OUT_ROOT, 'src/content/chapters')
+const IMG_OUT = LOCALE === 'en' ? join(OUT_ROOT, 'public/images/book-en') : join(OUT_ROOT, 'public/images/book')
 const IMG_PREFIX = LOCALE === 'en' ? 'images/book-en/' : 'images/book/'
 
 /* ── 语言模式表：实验块/提示块/思考题标题的 zh|en 识别 ── */
@@ -234,6 +236,17 @@ function imgSrc(url) {
   return url.replace(/^images\//, IMG_PREFIX)
 }
 
+/** 收集产物里所有图片 src（副本构建后逐张校验是否真被复制过来） */
+function collectImageSrcs(node, out = []) {
+  if (Array.isArray(node)) {
+    for (const v of node) collectImageSrcs(v, out)
+  } else if (node && typeof node === 'object') {
+    if (typeof node.src === 'string' && node.src.startsWith('images/')) out.push(node.src)
+    for (const v of Object.values(node)) collectImageSrcs(v, out)
+  }
+  return out
+}
+
 let katexWarned = 0
 function katexHTML(tex, display) {
   try {
@@ -251,25 +264,43 @@ const FILES = [
   { slug: 'outro', file: 'afterword.md' },
 ]
 
-const sourceCommit = execSync('git -C "' + BOOK + '" rev-parse --short HEAD').toString().trim()
+// 书稿提交号：优先取书稿仓库 HEAD；夹具目录不是 git 仓库时回退到环境变量/占位符
+const sourceCommit = (() => {
+  try {
+    return execSync('git -C "' + BOOK + '" rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return process.env.ABW_SOURCE_COMMIT ?? 'fixture'
+  }
+})()
 const highlighter = await createHighlighter({ themes: ['vitesse-light', 'vitesse-dark'], langs: SHIKI_LANGS })
 
 mkdirSync(OUT, { recursive: true })
 mkdirSync(IMG_OUT, { recursive: true })
 
-// 复制图片（幂等：按修改时间跳过）
+// 复制图片（幂等：按文件大小跳过；递归保留子目录——v3.0 起插图放在 images/revised/）
 let copied = 0
-for (const f of readdirSync(join(BOOKMD, 'images'))) {
-  const src = join(BOOKMD, 'images', f)
-  const dst = join(IMG_OUT, f)
-  if (!existsSync(dst) || readFileSync(src).length !== readFileSync(dst).length) {
-    writeFileSync(dst, readFileSync(src))
-    copied++
+let scanned = 0
+function copyImages(srcDir, dstDir) {
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    const src = join(srcDir, entry.name)
+    const dst = join(dstDir, entry.name)
+    if (entry.isDirectory()) {
+      mkdirSync(dst, { recursive: true })
+      copyImages(src, dst)
+      continue
+    }
+    scanned++
+    if (!existsSync(dst) || readFileSync(src).length !== readFileSync(dst).length) {
+      writeFileSync(dst, readFileSync(src))
+      copied++
+    }
   }
 }
-console.log(`images: 复制 ${copied} 张到 ${IMG_OUT.replace(ROOT + '/', '')}/`)
+copyImages(join(BOOKMD, 'images'), IMG_OUT)
+console.log(`images: 扫描 ${scanned} 张 · 复制 ${copied} 张到 ${IMG_OUT.replace(OUT_ROOT + '/', '')}/`)
 
 const auditGlobals = { unknownLinks: [] }
+const missingImages = []
 let totalUnknown = 0
 
 for (const { slug, file } of FILES) {
@@ -341,6 +372,11 @@ for (const { slug, file } of FILES) {
     ...(LOCALE === 'en' ? { wordCount } : { cjkChars }),
     minutes: Math.max(1, Math.round((LOCALE === 'en' ? wordCount / 220 : cjkChars / 400))),
   }
+  // 图片可达性：产物里的每个 src 必须已在 public/ 下落地（v3.0 图片改目录后最容易漏）
+  for (const src of new Set(collectImageSrcs(doc))) {
+    if (!existsSync(join(OUT_ROOT, 'public', src))) missingImages.push(`ch-${slug}: ${src}`)
+  }
+
   writeFileSync(join(OUT, `ch-${slug}.json`), JSON.stringify(doc))
 
   const unknownCount = audit.unknown.length + audit.unknownInline.length
@@ -358,6 +394,11 @@ if (auditGlobals.unknownLinks.length) {
   console.log('⚠️ 未识别内链（按原样保留）:', [...new Set(auditGlobals.unknownLinks)].slice(0, 10))
 }
 if (katexWarned) console.log(`⚠️ KaTeX 渲染失败 ${katexWarned} 处（原文保留在 v 字段）`)
+if (missingImages.length) {
+  console.error(`\n✗ 图片审计失败：${missingImages.length} 处引用在 public/ 下找不到实体文件`)
+  for (const m of missingImages.slice(0, 10)) console.error(`  - ${m}`)
+  process.exit(1)
+}
 if (totalUnknown > 0) {
   console.error(`\n✗ 审计失败：共 ${totalUnknown} 个未识别节点（PLAN.md §4 fail-fast）`)
   process.exit(1)
