@@ -1,0 +1,10 @@
+#!/bin/sh
+# 推送前本地门禁：类型检查 + 内容契约测试 + 构建 + 构建冒烟
+# 启用：git config core.hooksPath .githooks
+set -e
+echo "→ pre-push: npm run verify"
+if ! npm run verify; then
+  echo "✗ verify 未通过，已阻止推送。修好后重试，或临时 git push --no-verify（不推荐）。"
+  exit 1
+fi
+echo "✓ verify 通过"
