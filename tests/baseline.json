@@ -3,21 +3,21 @@
   "min": {
     "chaptersZh": 12,
     "chaptersEn": 12,
-    "experimentsZh": 106,
+    "experimentsZh": 109,
     "experimentsEn": 104,
-    "quizZh": 93,
+    "quizZh": 96,
     "quizEn": 93,
     "glossaryZh": 22,
     "glossaryEn": 22,
     "walkthroughs": 8,
-    "imageFilesZh": 135,
+    "imageFilesZh": 250,
     "imageFilesEn": 133
   },
   "softMin": {
     "cjkCharsZh": 260289
   },
   "max": {
-    "orphanChapterExperiments": 3,
-    "emptyExperimentDetails": 2
+    "orphanChapterExperiments": 2,
+    "emptyExperimentDetails": 1
   }
 }
