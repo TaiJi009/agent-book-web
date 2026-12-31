@@ -6,7 +6,7 @@
 
 ## 内容来源与版权
 
-本站内容改编自李博杰的开源书稿 [bojieli/ai-agent-book](https://github.com/bojieli/ai-agent-book)（Apache License 2.0），内容快照为上游 commit `6da8917c`（2026-10-28）。修改包括：将书稿 Markdown 提取为结构化 JSON、重排为 web 版式、补充代码讲解与参考项目导航。
+本站内容改编自李博杰的开源书稿 [bojieli/ai-agent-book](https://github.com/bojieli/ai-agent-book)（Apache License 2.0），内容快照为上游 commit `2531d2b5`（v3.1 系列，2026-12-10）。修改包括：将书稿 Markdown 提取为结构化 JSON、重排为 web 版式、补充代码讲解与参考项目导航。
 
 - 中文内容取自上游 `book/`；英文内容取自上游 `book-en/`（社区翻译，可能滞后于中文版）
 - 实验详情文档上游仅有中文，英文版详情页复用中文并标注
@@ -21,9 +21,18 @@ npm install
 npm run dev           # 本地开发服务器
 npm run build         # 产物输出 dist/
 npm run build:single  # 单文件分享版（file:// 双击即开，字体保持外部文件；仅中文版）
-npm run content       # 重建中文内容（依赖本地书稿与参考仓库路径，仅本地可用；
-                      # 仓库已附带生成好的 src/content/，常规开发无需运行）
-npm run content:en    # 重建英文内容（book-en/ → src/content/en/）
+# 内容管线（依赖本地书稿与参考仓库路径，仅本地可用；仓库已附带生成好的
+# src/content/，常规开发无需运行）
+npm run content:preflight   # 先体检数据源（书稿目录 / 参考仓库 / 环境变量），缺失只报一次
+npm run content:core        # 重建中文内容：章节 → 实验 → 思考题 → 搜索索引 → 讲解
+npm run content:core:en     # 重建英文内容（book-en/ → src/content/en/，实验详情复用中文）
+npm run content:reference   # 仅重建参考项目导航（依赖 ../Harness-Research/Reference）
+npm run content             # 体检 + 中文全量 + 参考导航（Reference 为空时会失败）
+npm run content:en          # 体检 + 英文全量
+
+# 质量门禁
+npm run test          # Vitest 内容契约测试（tests/baseline.json 是内容数量下限）
+npm run verify        # test + build + 产物冒烟，提交前本地必过
 ```
 
 ## 部署
