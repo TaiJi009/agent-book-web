@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { buildExperimentFixture } from './helpers/fixture'
 
@@ -59,6 +59,49 @@ describe('extract-experiments 路径解析', () => {
       ) as { readme: unknown[]; codeFiles: { path: string }[] }
       expect(detail.readme.length).toBeGreaterThan(0)
       expect(detail.codeFiles.map((c) => c.path)).toContain('main.py')
+    } finally {
+      fx.cleanup()
+    }
+  })
+})
+
+describe('extract-experiments 跨文件 .md 链接', () => {
+  it('指向书稿章节的 .md 锚点 → 站内章节路由；项目内 .md → 上游深链', () => {
+    const fx = buildExperimentFixture()
+    try {
+      // 章节 JSON 由 extract-book 先产出，这里预置一个最小版本供锚点反查
+      const chaptersDir = join(fx.outRoot, 'src/content/chapters')
+      mkdirSync(chaptersDir, { recursive: true })
+      writeFileSync(
+        join(chaptersDir, 'ch-2.json'),
+        JSON.stringify({
+          slug: '2',
+          blocks: [
+            { kind: 'heading', depth: 2, id: 'h-2-1', text: '第一章标题' },
+            { kind: 'heading', depth: 2, id: 'h-2-2', text: '状态栏对比' },
+          ],
+        }),
+      )
+      // 在夹具 README 里追加两类跨文件链接
+      const readme = join(fx.bookDir, 'chapter2/real-proj/README.md')
+      writeFileSync(
+        readme,
+        '# 主项目\n\n[回章节](../../book/chapter2.md#状态栏对比) [训练报告](TRAINING_REPORT.md#cond-step)\n',
+      )
+      const res = runExtractExperiments(fx)
+      expect(res.status, `脚本失败：${res.stderr?.slice(-800)}`).toBe(0)
+      const detail = JSON.parse(
+        readFileSync(join(fx.outRoot, 'src/content/experiments/exp-2-9.json'), 'utf8'),
+      ) as { readme: { c?: { t?: string; href?: string; ext?: boolean }[] }[] }
+      const links = detail.readme.flatMap((b) => b.c ?? []).filter((n) => n.t === 'a')
+      const chapter = links.find((l) => (l.href ?? '').startsWith('#/chapter/'))
+      expect(chapter?.href).toBe('#/chapter/2#h-2-2')
+      expect(chapter?.ext).toBe(false)
+      const upstream = links.find((l) => (l.href ?? '').includes('TRAINING_REPORT.md'))
+      expect(upstream?.href).toBe(
+        'https://github.com/bojieli/ai-agent-book/blob/main/chapter2/real-proj/TRAINING_REPORT.md#cond-step',
+      )
+      expect(upstream?.ext).toBe(true)
     } finally {
       fx.cleanup()
     }

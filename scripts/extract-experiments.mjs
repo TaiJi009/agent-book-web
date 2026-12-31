@@ -99,6 +99,37 @@ function upstreamDeepLink(raw, baseSegs) {
   return `${GITHUB_REPO}/${isDir ? 'tree' : 'blob'}/main/${path}`
 }
 
+/** 仓库根相对路径 → 消解 . 与 ..（用于跨文件 .md 链接定位） */
+function resolveSegs(baseSegs, raw) {
+  const segs = [...baseSegs]
+  for (const s of raw.split('/')) {
+    if (!s || s === '.') continue
+    if (s === '..') segs.pop()
+    else segs.push(s)
+  }
+  return segs
+}
+
+/** 章节页锚点：用已生成章节 JSON 的 heading 文本反查 h-{depth}-{seq}（与 extract-book 同源，避免重复推导序号） */
+const chapterAnchorCache = new Map()
+function chapterAnchorId(num, anchorName) {
+  if (!chapterAnchorCache.has(num)) {
+    const file = join(OUT_ROOT, `${CHAPTERS_SRC}/ch-${num}.json`)
+    const map = new Map()
+    if (existsSync(file)) {
+      const doc = JSON.parse(readFileSync(file, 'utf8'))
+      for (const b of doc.blocks ?? []) {
+        if (b.kind === 'heading' && b.id) map.set(githubSlug(b.text ?? ''), b.id)
+      }
+    }
+    chapterAnchorCache.set(num, map)
+  }
+  const map = chapterAnchorCache.get(num)
+  const want = anchorName.replace(/[^\p{L}\p{N}]/gu, '')
+  const hit = map.get(anchorName) ?? [...map].find(([k]) => k.replace(/[^\p{L}\p{N}]/gu, '') === want)?.[1]
+  return hit ?? null
+}
+
 /** 遍历 readme 块树，就地把 t:'a' 的 href 改写为可路由形式 */
 function rewriteReadmeLinks(blocks, slugMap, htmlAnchors, baseSegs, expId, warnings) {
   const stripNonWord = (s) => s.replace(/[^\p{L}\p{N}]/gu, '')
@@ -126,10 +157,20 @@ function rewriteReadmeLinks(blocks, slugMap, htmlAnchors, baseSegs, expId, warni
     const rawPath = hashAt === -1 ? href : href.slice(0, hashAt)
     const rawHash = hashAt === -1 ? null : decodeAnchor(href.slice(hashAt + 1))
     if (/\.md$/i.test(rawPath)) {
-      const rh = rawHash ? resolveRh(rawHash) : null
-      if (!rh && rawHash) warnings.push(`${expId}: 相对 .md 锚点未解析 ${href} → #rh-1`)
-      n.ext = false
-      n.href = rh ? `#${rh}` : '#rh-1'
+      const segs = resolveSegs(baseSegs, rawPath)
+      const chapterFile = /^chapter(\d+)\.md$/i.exec(segs[segs.length - 1] ?? '')
+      /* 指向书稿正文（如 ../../book/chapter5.md#某小节）→ 站内章节路由，锚点按章节 JSON 反查 */
+      if (chapterFile) {
+        const num = Number(chapterFile[1])
+        const rh = rawHash ? chapterAnchorId(num, rawHash) : null
+        if (rawHash && !rh) warnings.push(`${expId}: 章节锚点未解析 ${href} → #/chapter/${num}`)
+        n.ext = false
+        n.href = rh ? `#/chapter/${num}#${rh}` : `#/chapter/${num}`
+        return
+      }
+      /* 项目内其他 .md（如 TRAINING_REPORT.md）→ 上游 GitHub 深链，锚点原样保留 */
+      n.ext = true
+      n.href = `${GITHUB_REPO}/blob/main/${segs.join('/')}${rawHash ? `#${rawHash}` : ''}`
       return
     }
     n.ext = true /* 代码/数据文件/目录 → 上游 GitHub 深链，新窗口打开 */
@@ -357,7 +398,12 @@ for (const rec of LOCALE === 'en' ? [] : experiments.values()) {
     if (readmeFile) {
       const { blocks, slugMap, htmlAnchors } = toBlocks(readFileSync(readmeFile, 'utf8'))
       // 空 p（纯空行/仅锚点残留）渲染为悬空空隙 → 丢弃
-      const hasText = (b) => b.kind !== 'p' || (b.c ?? []).some((x) => typeof x.v === 'string' && x.v.trim())
+      // 仅含链接/图片的段落也是有效内容，不能当空行丢弃
+      const hasText = (b) =>
+        b.kind !== 'p' ||
+        (b.c ?? []).some(
+          (x) => (typeof x.v === 'string' && x.v.trim()) || x.t === 'a' || x.t === 'img',
+        )
       detail.readme = blocks.slice(0, 80).filter(hasText) // 外部大仓 README 截断
       rewriteReadmeLinks(detail.readme, slugMap, htmlAnchors, baseSegsOf(rec.path), rec.id, linkWarnings)
       for (const b of detail.readme) {
